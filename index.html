@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Пиксельный Платформер 🎮</title>
+<style>
+    /* Общие стили: убираем отступы, запрещаем выделение и скролл */
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+
+    html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+        font-family: 'Comic Sans MS', 'Trebuchet MS', sans-serif;
+        background: #1a1a2e;
+    }
+
+    #gameContainer {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+    }
+
+    /* Верхняя панель со счётом и инструкцией */
+    #topBar {
+        width: 100%;
+        padding: 8px 12px;
+        background: rgba(30, 30, 50, 0.95);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 16px;
+        font-weight: bold;
+        color: #fff;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+        z-index: 5;
+        border-bottom: 2px solid #4a4a6a;
+    }
+
+    #score { color: #a8e6ff; }
+    #instruction { font-size: 13px; color: #ccc; }
+
+    /* Игровой холст */
+    #gameCanvas {
+        display: block;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        border: 3px solid #4a4a6a;
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+        max-width: 100%;
+        max-height: 60vh;
+        touch-action: none;
+    }
+
+    /* Панель управления с кнопками */
+    #controls {
+        position: fixed;
+        bottom: 10px;
+        left: 0;
+        right: 0;
+        display: flex;
+        justify-content: space-between;
+        padding: 0 15px;
+        z-index: 10;
+    }
+
+    .controlGroup { display: flex; gap: 10px; }
+
+    .btn {
+        width: 80px;
+        height: 80px;
+        min-width: 64px;
+        min-height: 64px;
+        border: 3px solid #fff;
+        border-radius: 50%;
+        font-size: 32px;
+        font-weight: bold;
+        color: #fff;
+        cursor: pointer;
+        box-shadow: 0 4px 0 rgba(0,0,0,0.4), 0 6px 10px rgba(0,0,0,0.3);
+        transition: transform 0.05s, box-shadow 0.05s;
+        touch-action: manipulation;
+        background: linear-gradient(180deg, #6c5ce7 0%, #4834d4 100%);
+    }
+
+    .btn:active, .btn.active {
+        transform: translateY(3px);
+        box-shadow: 0 1px 0 rgba(0,0,0,0.4), 0 2px 4px rgba(0,0,0,0.3);
+    }
+
+    .btnJump {
+        background: linear-gradient(180deg, #ff6b9d 0%, #c44569 100%);
+        width: 100px;
+        height: 100px;
+        font-size: 20px;
+    }
+
+    /* Модальное окно с результатом */
+    #modal {
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(0,0,0,0.75);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 100;
+    }
+
+    #modal.show { display: flex; }
+
+    .modalContent {
+        background: linear-gradient(180deg, #2d2d4e 0%, #1a1a2e 100%);
+        padding: 30px 40px;
+        border-radius: 20px;
+        text-align: center;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        max-width: 90%;
+        border: 3px solid #6c5ce7;
+    }
+
+    .modalContent h2 {
+        font-size: 26px;
+        margin-bottom: 15px;
+        color: #a8e6ff;
+    }
+
+    .modalContent p {
+        font-size: 18px;
+        margin-bottom: 20px;
+        color: #ddd;
+    }
+
+    #restartBtn {
+        padding: 14px 30px;
+        font-size: 20px;
+        font-weight: bold;
+        color: #fff;
+        background: linear-gradient(180deg, #00b894 0%, #00a085 100%);
+        border: 3px solid #fff;
+        border-radius: 30px;
+        cursor: pointer;
+        box-shadow: 0 4px 0 rgba(0,0,0,0.3);
+        touch-action: manipulation;
+    }
+
+    #restartBtn:active {
+        transform: translateY(2px);
+        box-shadow: 0 2px 0 rgba(0,0,0,0.3);
+    }
+</style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <div id="topBar">
+        <div id="score">💧 Капли: 0 / 3</div>
+        <div id="instruction">Собери 3 капли и доберись до лифта 🛗</div>
+    </div>
+
+    <canvas id="gameCanvas" width="800" height="500"></canvas>
+
+    <div id="controls">
+        <div class="controlGroup">
+            <button class="btn btnLeft" id="btnLeft">◀</button>
+            <button class="btn btnRight" id="btnRight">▶</button>
+        </div>
+        <div class="controlGroup">
+            <button class="btn btnJump" id="btnJump">ПРЫГ</button>
+        </div>
+    </div>
+</div>
+
+<div id="modal">
+    <div class="modalContent">
+        <h2 id="modalTitle">Заголовок</h2>
+        <p id="modalText">Текст</p>
+        <button id="restartBtn">🔄 Играть снова</button>
+    </div>
+</div>
+
+<script>
+// ============================================================
+// ПИКСЕЛЬНЫЙ ПЛАТФОРМЕР — игровой код
+// ============================================================
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const modal = document.getElementById('modal');
+const modalTitle = document.getElementById('modalTitle');
+const modalText = document.getElementById('modalText');
+const restartBtn = document.getElementById('restartBtn');
+
+const WORLD_W = 800;
+const WORLD_H = 500;
+
+// ============================================================
+// ИГРОВЫЕ КОНСТАНТЫ
+// ============================================================
+const GRAVITY = 1800;
+const MOVE_SPEED = 280;
+const JUMP_VELOCITY = -650;
+const FRICTION = 0.85;
+
+// ============================================================
+// СОСТОЯНИЕ ИГРЫ
+// ============================================================
+let gameState = 'playing';
+let coinsCollected = 0;
+let lastTime = 0;
+let walkAnimTime = 0; // время для анимации ходьбы
+
+// ============================================================
+// ИГРОК
+// ============================================================
+const player = {
+    x: 50, y: 300,
+    w: 36, h: 50,
+    vx: 0, vy: 0,
+    onGround: false,
+    facing: 1,
+    isMoving: false
+};
+
+// ============================================================
+// УРОВЕНЬ
+// ============================================================
+let platforms = [];
+let drops = [];
+let elevator = {};
+
+function initLevel() {
+    platforms = [
+        { x: 0, y: 430, w: 220, h: 70 },
+        { x: 280, y: 380, w: 110, h: 20 },
+        { x: 440, y: 320, w: 110, h: 20 },
+        { x: 290, y: 240, w: 100, h: 20 },
+        { x: 120, y: 190, w: 110, h: 20 },
+        { x: 580, y: 430, w: 220, h: 70 },
+        { x: 620, y: 280, w: 100, h: 20 }
+    ];
+
+    // Чёрные капли вместо монет
+    drops = [
+        { x: 325, y: 350, r: 10, collected: false },
+        { x: 485, y: 290, r: 10, collected: false },
+        { x: 165, y: 160, r: 10, collected: false }
+    ];
+
+    // Лифт-финиш
+    elevator = { x: 700, y: 350, w: 60, h: 80 };
+
+    player.x = 50;
+    player.y = 300;
+    player.vx = 0;
+    player.vy = 0;
+    player.onGround = false;
+
+    coinsCollected = 0;
+    gameState = 'playing';
+    updateScore();
+}
+
+// ============================================================
+// УПРАВЛЕНИЕ ВВОДОМ
+// ============================================================
+const keys = { left: false, right: false, jump: false, jumpPressed: false };
+
+window.addEventListener('keydown', (e) => {
+    if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key)) e.preventDefault();
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') keys.left = true;
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') keys.right = true;
+    if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'w' || e.key === 'W' || e.key === 'ц' || e.key === 'Ц') {
+        if (!keys.jump) keys.jumpPressed = true;
+        keys.jump = true;
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') keys.left = false;
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') keys.right = false;
+    if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'w' || e.key === 'W' || e.key === 'ц' || e.key === 'Ц') keys.jump = false;
+});
+
+function setupButton(btnId, keyName, isJump = false) {
+    const btn = document.getElementById(btnId);
+    const press = (e) => { e.preventDefault(); keys[keyName] = true; if (isJump && !keys.jump) keys.jumpPressed = true; btn.classList.add('active'); };
+    const release = (e) => { e.preventDefault(); keys[keyName] = false; btn.classList.remove('active'); };
+    btn.addEventListener('touchstart', press, { passive: false });
+    btn.addEventListener('touchend', release, { passive: false });
+    btn.addEventListener('touchcancel', release, { passive: false });
+    btn.addEventListener('mousedown', press);
+    btn.addEventListener('mouseup', release);
+    btn.addEventListener('mouseleave', release);
+}
+
+setupButton('btnLeft', 'left');
+setupButton('btnRight', 'right');
+setupButton('btnJump', 'jump', true);
+
+document.addEventListener('touchmove', (e) => { e.preventDefault(); }, { passive: false });
+
+// ============================================================
+// ОБНОВЛЕНИЕ ИГРЫ
+// ============================================================
+function update(dt) {
+    if (gameState !== 'playing') return;
+
+    player.isMoving = false;
+    if (keys.left) { player.vx = -MOVE_SPEED; player.facing = -1; player.isMoving = true; }
+    else if (keys.right) { player.vx = MOVE_SPEED; player.facing = 1; player.isMoving = true; }
+    else { player.vx *= FRICTION; if (Math.abs(player.vx) < 5) player.vx = 0; }
+
+    if (keys.jumpPressed && player.onGround) {
+        player.vy = JUMP_VELOCITY;
+        player.onGround = false;
+    }
+    keys.jumpPressed = false;
+
+    player.vy += GRAVITY * dt;
+
+    // Движение по X
+    player.x += player.vx * dt;
+    for (const p of platforms) {
+        if (isColliding(player, p)) {
+            if (player.vx > 0) player.x = p.x - player.w;
+            else if (player.vx < 0) player.x = p.x + p.w;
+            player.vx = 0;
+        }
+    }
+
+    // Движение по Y
+    player.y += player.vy * dt;
+    player.onGround = false;
+    for (const p of platforms) {
+        if (isColliding(player, p)) {
+            if (player.vy > 0) { player.y = p.y - player.h; player.vy = 0; player.onGround = true; }
+            else if (player.vy < 0) { player.y = p.y + p.h; player.vy = 0; }
+        }
+    }
+
+    if (player.x < 0) player.x = 0;
+    if (player.x + player.w > WORLD_W) player.x = WORLD_W - player.w;
+
+    if (player.y > WORLD_H + 100) {
+        gameState = 'lose';
+        showModal('скручено!!!', 'Ты упал в пропасть. Попробуй ещё раз!');
+    }
+
+    for (const c of drops) {
+        if (!c.collected && isCircleColliding(player, c)) {
+            c.collected = true;
+            coinsCollected++;
+            updateScore();
+        }
+    }
+
+    if (coinsCollected >= drops.length) {
+        const elevRect = { x: elevator.x, y: elevator.y, w: elevator.w, h: elevator.h };
+        if (isColliding(player, elevRect)) {
+            gameState = 'win';
+            showModal('🎉', 'Ты собрал все капли и добрался до лифта!');
+        }
+    }
+
+    // Обновляем время анимации ходьбы
+    if (player.isMoving && player.onGround) {
+        walkAnimTime += dt * 10;
+    } else {
+        walkAnimTime = 0;
+    }
+}
+
+function isColliding(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function isCircleColliding(rect, circle) {
+    const cx = Math.max(rect.x, Math.min(circle.x, rect.x + rect.w));
+    const cy = Math.max(rect.y, Math.min(circle.y, rect.y + rect.h));
+    const dx = circle.x - cx, dy = circle.y - cy;
+    return (dx*dx + dy*dy) < (circle.r * circle.r);
+}
+
+// ============================================================
+// ОТРИСОВКА ФОНА — СТЕНЫ С ЧЁРНЫМИ ПЯТНАМИ
+// ============================================================
+function drawBackground() {
+    // Основной цвет стен — тёмно-серый с кирпичным оттенком
+    const grad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+    grad.addColorStop(0, '#3a3a4a');
+    grad.addColorStop(1, '#2a2a3a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+    // Кирпичная кладка (линии)
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 1;
+    const brickW = 60, brickH = 25;
+    for (let row = 0; row < WORLD_H / brickH + 1; row++) {
+        const offset = (row % 2) * (brickW / 2);
+        for (let col = -1; col < WORLD_W / brickW + 1; col++) {
+            ctx.strokeRect(col * brickW + offset, row * brickH, brickW, brickH);
+        }
+    }
+
+    // Чёрные пятна на стенах (грязь/плесень)
+    const spots = [
+        { x: 80, y: 80, r: 25 }, { x: 200, y: 150, r: 18 },
+        { x: 400, y: 60, r: 30 }, { x: 550, y: 120, r: 22 },
+        { x: 700, y: 90, r: 28 }, { x: 150, y: 300, r: 20 },
+        { x: 500, y: 250, r: 24 }, { x: 650, y: 200, r: 16 },
+        { x: 300, y: 100, r: 15 }, { x: 750, y: 300, r: 20 },
+        { x: 50, y: 200, r: 18 }, { x: 350, y: 180, r: 22 }
+    ];
+
+    for (const s of spots) {
+        // Неровное пятно
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+        ctx.beginPath();
+        ctx.arc(s.x + s.r * 0.4, s.y - s.r * 0.3, s.r * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(s.x - s.r * 0.3, s.y + s.r * 0.4, s.r * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+// ============================================================
+// ОТРИСОВКА ПЛАТФОРМ
+// ============================================================
+function drawPlatforms() {
+    for (const p of platforms) {
+        // Бетонная платформа
+        ctx.fillStyle = '#555';
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        // Верхняя кромка
+        ctx.fillStyle = '#777';
+        ctx.fillRect(p.x, p.y, p.w, 4);
+        // Контур
+        ctx.strokeStyle = '#333';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(p.x, p.y, p.w, p.h);
+        // Трещины
+        ctx.strokeStyle = '#222';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(p.x + 10, p.y + 8);
+        ctx.lineTo(p.x + 20, p.y + p.h - 5);
+        ctx.stroke();
+    }
+}
+
+// ============================================================
+// ОТРИСОВКА ЧЁРНЫХ КАПЕЛЬ
+// ============================================================
+function drawDrops() {
+    for (const d of drops) {
+        if (d.collected) continue;
+        // Капля — чёрная форма капли
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.arc(d.x, d.y + 2, d.r, 0, Math.PI * 2);
+        ctx.fill();
+        // Острый верх капли
+        ctx.beginPath();
+        ctx.moveTo(d.x - d.r, d.y + 2);
+        ctx.quadraticCurveTo(d.x, d.y - d.r * 1.5, d.x + d.r, d.y + 2);
+        ctx.fill();
+        // Блик
+        ctx.fillStyle = '#444';
+        ctx.beginPath();
+        ctx.arc(d.x - 3, d.y - 1, 2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+// ============================================================
+// ОТРИСОВКА ЛИФТА
+// ============================================================
+function drawElevator() {
+    const e = elevator;
+    // Корпус лифта
+    ctx.fillStyle = '#888';
+    ctx.fillRect(e.x, e.y, e.w, e.h);
+    // Двери
+    ctx.fillStyle = '#aaa';
+    ctx.fillRect(e.x + 5, e.y + 5, 24, e.h - 10);
+    ctx.fillRect(e.x + 31, e.y + 5, 24, e.h - 10);
+    // Разделитель дверей
+    ctx.strokeStyle = '#555';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(e.x + 30, e.y + 5);
+    ctx.lineTo(e.x + 30, e.y + e.h - 5);
+    ctx.stroke();
+    // Рамка
+    ctx.strokeStyle = '#444';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(e.x, e.y, e.w, e.h);
+    // Кнопка наверху
+    ctx.fillStyle = '#ff4444';
+    ctx.beginPath();
+    ctx.arc(e.x + e.w / 2, e.y - 8, 5, 0, Math.PI * 2);
+    ctx.fill();
+    // Стрелка вверх
+    ctx.fillStyle = '#0f0';
+    ctx.font = 'bold 20px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('▲', e.x + e.w / 2, e.y - 15);
+}
+
+// ============================================================
+// ОТРИСОВКА ПИКСЕЛЬНОГО ПЕРСОНАЖА (как на картинке)
+// ============================================================
+function drawPlayer() {
+    const px = Math.floor(player.x);
+    const py = Math.floor(player.y);
+    const f = player.facing; // 1 или -1
+    const cx = px + player.w / 2;
+
+    // Анимация ходьбы: покачивание тела и движение ножек
+    const bobY = player.isMoving && player.onGround ? Math.sin(walkAnimTime) * 2 : 0;
+    const legSwing = player.isMoving && player.onGround ? Math.sin(walkAnimTime) * 4 : 0;
+    const hatWobble = player.isMoving && player.onGround ? Math.sin(walkAnimTime) * 2 : 0;
+
+    ctx.save();
+    // Отражаем по горизонтали если смотрит влево
+    if (f === -1) {
+        ctx.translate(cx * 2, 0);
+        ctx.scale(-1, 1);
+    }
+
+    const x = px;
+    const y = py + bobY;
+
+    // --- НОЖКИ (тонкие, голубые) ---
+    // Левая ножка
+    ctx.fillStyle = '#7ec8e3';
+    ctx.fillRect(x + 10, y + 38 + legSwing * 0.3, 6, 12 - Math.abs(legSwing) * 0.3);
+    // Правая ножка
+    ctx.fillRect(x + 22, y + 38 - legSwing * 0.3, 6, 12 - Math.abs(legSwing) * 0.3);
+    // Ступни
+    ctx.fillStyle = '#5ba3c4';
+    ctx.fillRect(x + 8, y + 48 + legSwing * 0.3, 10, 4);
+    ctx.fillRect(x + 20, y + 48 - legSwing * 0.3, 10, 4);
+
+    // --- ТЕЛО (фиолетовое платье/туника) ---
+    ctx.fillStyle = '#7b68ae';
+    ctx.fillRect(x + 8, y + 22, 22, 18);
+    // Тёмная полоска внизу платья
+    ctx.fillStyle = '#5a4a8a';
+    ctx.fillRect(x + 8, y + 36, 22, 4);
+    // Рукав/ручка
+    ctx.fillStyle = '#7b68ae';
+    ctx.fillRect(x + 4, y + 24, 6, 10);
+    ctx.fillRect(x + 28, y + 24, 6, 10);
+
+    // --- ГОЛОВА (бирюзовая/голубая круглая) ---
+    ctx.fillStyle = '#a8e6f0';
+    // Рисуем круглую голову пиксельно (через несколько прямоугольников)
+    const headCX = x + 19;
+    const headCY = y + 14;
+    const headR = 14;
+    // Основание головы
+    for (let dy = -headR; dy <= headR; dy += 2) {
+        const halfW = Math.sqrt(headR * headR - dy * dy);
+        ctx.fillRect(headCX - halfW, headCY + dy, halfW * 2, 2);
+    }
+
+    // --- ШАПОЧКА-КОЛПАК (фиолетовая) ---
+    ctx.fillStyle = '#7b68ae';
+    // Основание шапочки
+    ctx.fillRect(x + 6, y + 2, 26, 8);
+    // Колпак уходит вверх и влево (с помпоном)
+    ctx.beginPath();
+    ctx.moveTo(x + 8, y + 4);
+    ctx.quadraticCurveTo(x + 5 + hatWobble, y - 10, x + 2 + hatWobble, y - 5);
+    ctx.lineTo(x + 14, y + 2);
+    ctx.closePath();
+    ctx.fill();
+    // Помпон на конце колпака
+    ctx.fillStyle = '#9b88ce';
+    ctx.beginPath();
+    ctx.arc(x + 2 + hatWobble, y - 5, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // --- ГЛАЗА ---
+    // Левый глаз (большой, нормальный) — белый с чёрным зрачком
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(x + 13, y + 13, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(x + 14, y + 13, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Правый глаз (чёрный с белым крестиком)
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(x + 26, y + 13, 6, 0, Math.PI * 2);
+    ctx.fill();
+    // Белый крестик
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 23, y + 13);
+    ctx.lineTo(x + 29, y + 13);
+    ctx.moveTo(x + 26, y + 10);
+    ctx.lineTo(x + 26, y + 16);
+    ctx.stroke();
+
+    // --- БРОВЬ (над левым глазом) ---
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x + 13, y + 6, 4, Math.PI * 1.2, Math.PI * 1.8);
+    ctx.stroke();
+
+    // --- РОТ (маленький, с зубками) ---
+    ctx.fillStyle = '#000';
+    ctx.fillRect(x + 16, y + 20, 8, 3);
+    // Зубки
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(x + 17, y + 20, 2, 2);
+    ctx.fillRect(x + 21, y + 20, 2, 2);
+
+    ctx.restore();
+}
+
+// ============================================================
+// ГЛАВНАЯ ФУНКЦИЯ ОТРИСОВКИ
+// ============================================================
+function draw() {
+    drawBackground();
+    drawPlatforms();
+    drawDrops();
+    drawElevator();
+    drawPlayer();
+}
+
+// ============================================================
+// СЧЁТ И МОДАЛЬНЫЕ ОКНА
+// ============================================================
+function updateScore() {
+    scoreEl.textContent = `💧 Капли: ${coinsCollected} / ${drops.length}`;
+}
+
+function showModal(title, text) {
+    modalTitle.textContent = title;
+    modalText.textContent = text;
+    modal.classList.add('show');
+}
+
+function hideModal() { modal.classList.remove('show'); }
+
+restartBtn.addEventListener('click', () => { hideModal(); initLevel(); });
+restartBtn.addEventListener('touchstart', (e) => { e.preventDefault(); hideModal(); initLevel(); });
+
+// ============================================================
+// АДАПТАЦИЯ CANVAS ПОД ЭКРАН
+// ============================================================
+function resizeCanvas() {
+    canvas.width = WORLD_W;
+    canvas.height = WORLD_H;
+    const topBar = document.getElementById('topBar');
+    const controls = document.getElementById('controls');
+    const topH = topBar.offsetHeight;
+    const ctrlH = controls.offsetHeight;
+    const availH = window.innerHeight - topH - ctrlH - 20;
+    const availW = window.innerWidth - 20;
+    const scale = Math.min(availW / WORLD_W, availH / WORLD_H, 1);
+    canvas.style.width = (WORLD_W * scale) + 'px';
+    canvas.style.height = (WORLD_H * scale) + 'px';
+}
+
+window.addEventListener('resize', resizeCanvas);
+window.addEventListener('orientationchange', () => { setTimeout(resizeCanvas, 100); });
+
+// ============================================================
+// ГЛАВНЫЙ ИГРОВОЙ ЦИКЛ
+// ============================================================
+function gameLoop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    let dt = (timestamp - lastTime) / 1000;
+    lastTime = timestamp;
+    if (dt > 0.05) dt = 0.05;
+
+    update(dt);
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+// ============================================================
+// ЗАПУСК
+// ============================================================
+initLevel();
+resizeCanvas();
+requestAnimationFrame(gameLoop);
+</script>
+
+</body>
+</html>
